@@ -105,7 +105,12 @@ impl ScrollLayoutState {
 
     fn ensure_selected_visible(&mut self) {
         if let Some(idx) = self.selected_index() {
-            self.ensure_visible_index(idx);
+            // Only change scroll_offset when the selected index is not visible at all.
+            if !self.is_index_visible(idx) {
+                self.ensure_visible_index(idx);
+            } else {
+                self.clamp_offset();
+            }
         } else {
             self.clamp_offset();
         }
@@ -202,6 +207,27 @@ impl ScrollLayoutState {
                 *w = 1.0;
             }
         }
+    }
+
+    // New helper: returns true if the given index is fully within the current viewport.
+    fn is_index_visible(&self, idx: usize) -> bool {
+        if idx >= self.windows.len() {
+            return false;
+        }
+        let viewport = self.viewport_units();
+        let mut start = 0.0;
+        for current in 0..self.windows.len() {
+            let width = self.width_unit(current);
+            let end = start + width;
+            if current == idx {
+                let view_start = self.scroll_offset;
+                let view_end = view_start + viewport;
+                // Visible if any overlap between window span and viewport span.
+                return end > view_start && start < view_end;
+            }
+            start = end;
+        }
+        false
     }
 }
 
@@ -490,7 +516,10 @@ impl LayoutSystem for ScrollLayoutSystem {
         } else {
             let wid = state.windows[target];
             state.selected = Some(wid);
-            state.ensure_visible_index(target);
+            // Only scroll if the target is not already (even partially) visible.
+            if !state.is_index_visible(target) {
+                state.ensure_visible_index(target);
+            }
             (Some(wid), vec![wid])
         }
     }
