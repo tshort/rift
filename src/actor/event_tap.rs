@@ -345,6 +345,7 @@ impl EventTap {
 
     fn handle_gesture_event(&self, handler: &SwipeHandler, nsevent: &NSEvent) {
         if self.config.settings.layout.mode == LayoutMode::Scroll {
+            return;
             self.handle_scroll_layout_gesture(handler, nsevent);
             return;
         }
