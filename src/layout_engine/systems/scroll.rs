@@ -83,18 +83,34 @@ impl ScrollLayoutState {
             let end = start + width;
             if current == idx {
                 let view_start = self.scroll_offset;
-                let end_minus_view = (end - viewport).max(0.0);
-                let min_offset = start.min(end_minus_view);
-                let max_offset = start.max(end_minus_view);
-                let mut desired = view_start.clamp(min_offset, max_offset);
-                let window_width = end - start;
-                if window_width > viewport && view_start > max_offset {
-                    desired = min_offset;
-                }
-                if desired < 0.0 {
-                    desired = 0.0;
-                }
-                self.scroll_offset = desired;
+                let view_end = view_start + viewport;
+
+                // If the window fits in the viewport prefer aligning to whichever edge is needed:
+                // - if its left edge is left of the view, align left (show its start)
+                // - if its right edge is right of the view, align right (show its end)
+                // For windows larger than the viewport we use the same rule so that selecting a
+                // right-side window moves the view to show its right edge when it's offscreen.
+                let desired = if window_width <= viewport {
+                    if start < view_start {
+                        start
+                    } else if end > view_end {
+                        end - viewport
+                    } else {
+                        view_start
+                    }
+                } else {
+                    if start < view_start {
+                        start
+                    } else if end > view_end {
+                        end - viewport
+                    } else {
+                        view_start
+                    }
+                };
+
+                // clamp and apply
+                let max = self.max_offset();
+                self.scroll_offset = desired.clamp(0.0, max);
                 break;
             }
             start = end;
