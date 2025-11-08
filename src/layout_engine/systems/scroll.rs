@@ -37,7 +37,7 @@ impl ScrollLayoutState {
     fn viewport_units(&self) -> f64 { 1.0 }
 
     fn width_unit(&self, idx: usize) -> f64 {
-        self.widths.get(idx).copied().unwrap_or(1.0).max(MIN_WIDTH_UNITS)
+        self.widths.get(idx).copied().unwrap_or(0.5).max(MIN_WIDTH_UNITS)
     }
 
     fn total_units(&self) -> f64 {
@@ -84,12 +84,12 @@ impl ScrollLayoutState {
             if current == idx {
                 let view_start = self.scroll_offset;
                 let view_end = view_start + viewport;
+                let window_width = end - start;
 
                 // If the window fits in the viewport prefer aligning to whichever edge is needed:
                 // - if its left edge is left of the view, align left (show its start)
                 // - if its right edge is right of the view, align right (show its end)
-                // For windows larger than the viewport we use the same rule so that selecting a
-                // right-side window moves the view to show its right edge when it's offscreen.
+                // For windows larger than the viewport we align to the right edge.
                 let desired = if window_width <= viewport {
                     if start < view_start {
                         start
@@ -99,13 +99,7 @@ impl ScrollLayoutState {
                         view_start
                     }
                 } else {
-                    if start < view_start {
-                        start
-                    } else if end > view_end {
-                        end - viewport
-                    } else {
-                        view_start
-                    }
+                    start
                 };
 
                 // clamp and apply
@@ -121,12 +115,7 @@ impl ScrollLayoutState {
 
     fn ensure_selected_visible(&mut self) {
         if let Some(idx) = self.selected_index() {
-            // Only change scroll_offset when the selected index is not visible at all.
-            if !self.is_index_visible(idx) {
-                self.ensure_visible_index(idx);
-            } else {
-                self.clamp_offset();
-            }
+            self.ensure_visible_index(idx);
         } else {
             self.clamp_offset();
         }
@@ -211,7 +200,7 @@ impl ScrollLayoutState {
 
     fn ensure_widths(&mut self) {
         if self.widths.len() != self.windows.len() {
-            self.widths.resize(self.windows.len(), 1.0);
+            self.widths.resize(self.windows.len(), 0.5);
         }
         for width in &mut self.widths {
             if *width < MIN_WIDTH_UNITS {
@@ -220,7 +209,7 @@ impl ScrollLayoutState {
         }
         if self.widths.iter().all(|w| *w <= 0.0) {
             for w in &mut self.widths {
-                *w = 1.0;
+                *w = 0.5;
             }
         }
     }
@@ -416,7 +405,8 @@ impl LayoutSystem for ScrollLayoutSystem {
             state.windows.iter().enumerate().map(|(idx, _)| state.width_unit(idx)).collect();
 
         let window_height = (available_height - inner.vertical).max(MIN_WINDOW_DIMENSION);
-        let base_unit = window_height.max(MIN_WINDOW_DIMENSION);
+        let base_unit = available_width;
+        // let base_unit = screen.size.width;
 
         let mut pixel_widths: Vec<f64> = width_units
             .iter()
@@ -545,7 +535,7 @@ impl LayoutSystem for ScrollLayoutSystem {
 
         let insert_idx = state.selected_index().map(|idx| idx + 1).unwrap_or(state.windows.len());
         state.windows.insert(insert_idx, wid);
-        state.widths.insert(insert_idx, 1.0);
+        state.widths.insert(insert_idx, 0.5);
         state.selected = Some(wid);
         state.ensure_widths();
         state.clamp_offset();
@@ -639,7 +629,7 @@ impl LayoutSystem for ScrollLayoutSystem {
         let insert_idx = first_index.unwrap_or(state.windows.len());
         for (offset, wid) in desired.iter().enumerate() {
             state.windows.insert(insert_idx + offset, *wid);
-            state.widths.insert(insert_idx + offset, 1.0);
+            state.widths.insert(insert_idx + offset, 0.5);
         }
 
         if removed_selected {
@@ -688,8 +678,8 @@ impl LayoutSystem for ScrollLayoutSystem {
         wid: WindowId,
         _old_frame: CGRect,
         new_frame: CGRect,
-        _screen: CGRect,
-        _gaps: &crate::common::config::GapSettings,
+        screen: CGRect,
+        gaps: &crate::common::config::GapSettings,
     ) {
         let Some(state) = self.layout_state(layout) else { return };
         let Some(idx) = state.windows.iter().position(|w| *w == wid) else {
@@ -702,7 +692,12 @@ impl LayoutSystem for ScrollLayoutSystem {
 
         state.ensure_widths();
 
-        let base_unit = new_frame.size.height.max(MIN_WINDOW_DIMENSION);
+        // Compute the same available width used by calculate_layout so units remain
+        // consistent: units = window_width / available_width.
+        let outer = &gaps.outer;
+        let available_width =
+            (screen.size.width - outer.left - outer.right).max(MIN_WINDOW_DIMENSION);
+        let base_unit = available_width;
         if base_unit <= f64::EPSILON {
             return;
         }
@@ -789,7 +784,7 @@ impl LayoutSystem for ScrollLayoutSystem {
             let width = if idx < from_state.widths.len() {
                 from_state.widths.remove(idx)
             } else {
-                1.0
+                0.5
             };
             if from_state.fullscreen == Some(wid) {
                 from_state.fullscreen = None;
