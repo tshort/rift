@@ -911,7 +911,7 @@ impl LayoutSystem for ScrollLayoutSystem {
         state.ensure_selection();
         let Some(idx) = state.selected_index() else { return };
 
-        state.widths[idx] = (state.widths[idx] + amount).max(MIN_WIDTH_UNITS);
+        state.widths[idx] = (state.widths[idx] + amount).max(MIN_WIDTH_UNITS).min(1.0);
         state.ensure_widths();
         state.clamp_offset();
         state.ensure_selected_visible();
