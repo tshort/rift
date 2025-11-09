@@ -37,7 +37,11 @@ impl ScrollLayoutState {
     fn viewport_units(&self) -> f64 { 1.0 }
 
     fn width_unit(&self, idx: usize) -> f64 {
-        self.widths.get(idx).copied().unwrap_or(0.5).max(MIN_WIDTH_UNITS)
+        if self.full_width == Some(self.windows[idx]) {
+            1.0
+        } else {
+            self.widths.get(idx).copied().unwrap_or(0.5).max(MIN_WIDTH_UNITS)
+        }
     }
 
     fn total_units(&self) -> f64 {
